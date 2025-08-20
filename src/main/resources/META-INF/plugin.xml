@@ -1,0 +1,33 @@
+<idea-plugin>
+    <id>com.gemper.pluginpreview</id>
+    <name>PluginPreview</name>
+    <version>0.1.0</version>
+    <vendor email="you@example.com">Gemper</vendor>
+
+    <description>
+        Preview de JSON para chamadas de construtor Kotlin marcadas com @Preview.
+        Escreva:
+        @Preview
+        MinhaClasse(arg1=..., arg2=...)
+        e veja o JSON ao lado em uma Tool Window.
+    </description>
+
+    <depends>com.intellij.modules.platform</depends>
+    <depends>org.jetbrains.kotlin</depends>
+
+    <!-- Suporte explícito ao Kotlin em modo K2 -->
+    <extensions defaultExtensionNs="org.jetbrains.kotlin">
+        <supportsKotlinPluginMode supportsK2="true"/>
+    </extensions>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <toolWindow id="JSON Preview"
+                    anchor="right"
+                    factoryClass="com.gemper.pluginpreview.ui.PreviewToolWindowFactory"
+                    canCloseContent="false"/>
+        <projectService serviceImplementation="com.gemper.pluginpreview.core.PreviewController"/>
+        <!-- REMOVIDO (temporário): editorNotificationProvider
+        <editorNotificationProvider implementation="com.gemper.pluginpreview.ui.PreviewEditorNotificationProvider"/>
+        -->
+    </extensions>
+</idea-plugin>
