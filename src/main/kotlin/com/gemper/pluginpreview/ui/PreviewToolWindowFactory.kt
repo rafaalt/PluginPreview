@@ -14,7 +14,9 @@ class PreviewToolWindowFactory : ToolWindowFactory {
         val panel = PreviewPanel()
         PreviewToolWindow.install(project, panel)
 
-        project.getService(com.gemper.pluginpreview.core.PreviewController::class.java)
+        // Inicializa o service E força um refresh inicial
+        val svc = project.getService(com.gemper.pluginpreview.core.PreviewController::class.java)
+        svc.refreshSelectedEditor()
 
         val content = ContentFactory.getInstance().createContent(panel, "JSON", false)
         toolWindow.contentManager.addContent(content)

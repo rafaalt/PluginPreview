@@ -20,9 +20,14 @@ import java.util.regex.Pattern
 
 @Service(Service.Level.PROJECT)
 class PreviewController(private val project: Project) : Disposable {
+
     private val documentListener = object : DocumentListener {
         override fun documentChanged(event: DocumentEvent) {
-            updatePreviewFrom(event.document)
+            val psiMgr = PsiDocumentManager.getInstance(project)
+            // Agende a leitura após o PSI estar consistente
+            psiMgr.performLaterWhenAllCommitted {
+                updatePreviewFrom(event.document)
+            }
         }
     }
 
@@ -44,7 +49,11 @@ class PreviewController(private val project: Project) : Disposable {
     }
 
     private fun updatePreviewFrom(document: Document) {
-        val psi = PsiDocumentManager.getInstance(project).getPsiFile(document) ?: return
+        val psiMgr = PsiDocumentManager.getInstance(project)
+        // Garante que o PSI reflete o texto atual
+        psiMgr.commitDocument(document)
+
+        val psi = psiMgr.getPsiFile(document) ?: return
         val ext = psi.fileType.defaultExtension
         if (ext != "kt" && ext != "kts") {
             PreviewToolWindow.get(project)?.clear()
@@ -58,6 +67,7 @@ class PreviewController(private val project: Project) : Disposable {
         val json = JsonGenerator.generateFromCall(call)
         PreviewToolWindow.get(project)?.update(json, callText)
     }
+
 
     /**
      * Procura o primeiro bloco:
@@ -82,6 +92,16 @@ class PreviewController(private val project: Project) : Disposable {
         val call = expr as? KtCallExpression
         return call to callText
     }
+
+    // PreviewController.kt
+    fun refreshSelectedEditor() {
+        val editor = FileEditorManager.getInstance(project).selectedTextEditor ?: return
+        val doc = editor.document
+        PsiDocumentManager.getInstance(project).performLaterWhenAllCommitted {
+            updatePreviewFrom(doc)
+        }
+    }
+
 
     override fun dispose() {}
 }
