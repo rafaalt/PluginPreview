@@ -76,22 +76,71 @@ class PreviewController(private val project: Project) : Disposable {
      */
     private fun findPreviewCall(psiFile: PsiFile): Pair<KtCallExpression?, String?> {
         val text = psiFile.text
-        // Aceita @Preview puro OU comentado para evitar erro de compilação (//@Preview)
-        val pattern = Pattern.compile("(?m)^(?:\\s*//\\s*)?@Preview\\s*$")
-        val m = pattern.matcher(text)
-        if (!m.find()) return null to null
 
-        val start = m.end()
-        val remaining = text.substring(start)
-        val lines = remaining.lines()
-        val callLine = lines.firstOrNull { it.isNotBlank() } ?: return null to null
-        val callText = callLine.trim()
+        // aceita @Preview e //@Preview
+        val previewRegex = Regex("(?m)^(\\s*//\\s*)?@Preview\\s*$")
+        val match = previewRegex.find(text) ?: return null to null
 
-        val factory = KtPsiFactory(project, markGenerated = false)
+        // a partir do fim do @Preview, pule linhas vazias/comentários e capture a chamada até fechar parênteses
+        var idx = match.range.last + 1
+        // pular espaços, quebras e comentários de linha
+        while (idx < text.length) {
+            val c = text[idx]
+            if (c == '\n' || c == '\r' || c.isWhitespace()) { idx++; continue }
+            // comentários de linha
+            if (c == '/' && idx + 1 < text.length && text[idx + 1] == '/') {
+                // pula até o fim da linha
+                while (idx < text.length && text[idx] != '\n') idx++
+                continue
+            }
+            break
+        }
+        if (idx >= text.length) return null to null
+
+        // agora esperamos algo como NomeCall( ... ) possivelmente em várias linhas
+        val start = idx
+        var depth = 0
+        var inString = false
+        var escape = false
+        var sawOpeningParen = false
+
+        while (idx < text.length) {
+            val ch = text[idx]
+            if (inString) {
+                if (escape) {
+                    escape = false
+                } else {
+                    if (ch == '\\') escape = true
+                    else if (ch == '"') inString = false
+                }
+            } else {
+                when (ch) {
+                    '"' -> inString = true
+                    '(' -> { depth++; sawOpeningParen = true }
+                    ')' -> { if (depth > 0) depth-- }
+                    // se encontramos ; antes de abrir parênteses, provavelmente não é um call válido
+                    ';' -> if (!sawOpeningParen) return null to null
+                }
+                // terminou a chamada quando fechou tudo após ter aberto pelo menos um '('
+                if (sawOpeningParen && depth == 0) {
+                    idx++ // incluir ')'
+                    break
+                }
+            }
+            idx++
+        }
+
+        if (!sawOpeningParen) return null to null
+        val callText = text.substring(start, idx).trim()
+        if (callText.isEmpty()) return null to null
+
+        val factory = KtPsiFactory(psiFile.project, markGenerated = false)
         val expr = factory.createExpressionIfPossible(callText)
         val call = expr as? KtCallExpression
         return call to callText
     }
+
+
 
     // PreviewController.kt
     fun refreshSelectedEditor() {
